@@ -1,0 +1,266 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id           String   @id @default(cuid()) @db.VarChar(30)
+  slug         String   @unique @db.VarChar(100)
+  name         String   @db.VarChar(191)
+  logoUrl      String?  @db.VarChar(191)
+  primaryColor String   @default("#3b82f6") @db.VarChar(50)
+  contactEmail String?  @db.VarChar(100)
+  contactPhone String?  @db.VarChar(50)
+  address      String?  @db.Text
+  description  String?  @db.Text
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  users        User[]
+  cars         Car[]
+  bookings     Booking[]
+  transactions Transaction[]
+  inquiries    Inquiry[]
+  categories   Category[]
+
+  @@index([slug])
+}
+
+model User {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  email     String   @db.VarChar(100)
+  password  String   @db.VarChar(191)
+  name      String   @db.VarChar(191)
+  avatarUrl String?  @db.VarChar(191)
+  role      UserRole @default(USER)
+  phone     String?  @db.VarChar(50)
+  tenantId  String   @db.VarChar(30)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookings     Booking[]
+  transactions Transaction[]
+  inquiries    Inquiry[]
+  reviews      Review[]
+
+  @@unique([email, tenantId])
+  @@index([tenantId])
+  @@index([role])
+}
+
+enum UserRole {
+  USER
+  MANAGER
+  ADMIN
+  SUPER_ADMIN
+}
+
+model Category {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  name      String   @db.VarChar(191)
+  slug      String   @db.VarChar(100)
+  icon      String?  @db.VarChar(191)
+  tenantId  String   @db.VarChar(30)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cars   Car[]
+
+  @@unique([slug, tenantId])
+  @@index([tenantId])
+}
+
+model Car {
+  id           String      @id @default(cuid()) @db.VarChar(30)
+  make         String      @db.VarChar(100)
+  model        String      @db.VarChar(100)
+  year         Int
+  pricePerDay  Decimal?    @db.Decimal(10, 2)
+  salePrice    Decimal?    @db.Decimal(12, 2)
+  listingType  ListingType @default(RENT)
+  condition    Condition   @default(USED)
+  status       CarStatus   @default(AVAILABLE)
+  imageUrl     String?     @db.VarChar(191)
+  images       CarImage[]
+  seats        Int         @default(5)
+  transmission String      @default("Automatic") @db.VarChar(50)
+  fuelType     String      @default("Gasoline") @db.VarChar(50)
+  mileage      String?     @db.VarChar(50)
+  engineSize   String?     @db.VarChar(50)
+  color        String?     @db.VarChar(50)
+  vin          String?     @db.VarChar(50)
+  description  String      @db.Text
+  features     String?     @db.Text
+  location     String?     @db.VarChar(191)
+  latitude     Float?
+  longitude    Float?
+  categoryId   String?     @db.VarChar(30)
+  tenantId     String      @db.VarChar(30)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category     Category?     @relation(fields: [categoryId], references: [id])
+  bookings     Booking[]
+  transactions Transaction[]
+  inquiries    Inquiry[]
+  reviews      Review[]
+
+  @@index([tenantId])
+  @@index([status, tenantId])
+  @@index([listingType, tenantId])
+  @@index([categoryId])
+  @@index([make, model])
+}
+
+model CarImage {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  url       String   @db.VarChar(191)
+  isPrimary Boolean  @default(false)
+  carId     String   @db.VarChar(30)
+  createdAt DateTime @default(now())
+
+  car Car @relation(fields: [carId], references: [id], onDelete: Cascade)
+
+  @@index([carId])
+}
+
+enum ListingType {
+  RENT
+  SALE
+  BOTH
+}
+
+enum Condition {
+  NEW
+  USED
+  CERTIFIED
+}
+
+enum CarStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+  RENTED
+  MAINTENANCE
+  UNAVAILABLE
+}
+
+model Booking {
+  id            String        @id @default(cuid()) @db.VarChar(30)
+  userId        String        @db.VarChar(30)
+  carId         String        @db.VarChar(30)
+  tenantId      String        @db.VarChar(30)
+  startDate     DateTime
+  endDate       DateTime
+  totalPrice    Decimal       @db.Decimal(10, 2)
+  status        BookingStatus @default(PENDING)
+  paypalOrderId String?       @db.VarChar(191)
+  notes         String?       @db.Text
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  car    Car    @relation(fields: [carId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([carId, startDate, endDate])
+  @@index([userId])
+  @@index([status])
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+model Transaction {
+  id            String            @id @default(cuid()) @db.VarChar(30)
+  userId        String            @db.VarChar(30)
+  carId         String            @db.VarChar(30)
+  tenantId      String            @db.VarChar(30)
+  type          TransactionType
+  amount        Decimal           @db.Decimal(12, 2)
+  status        TransactionStatus @default(PENDING)
+  paypalOrderId String?           @db.VarChar(191)
+  notes         String?           @db.Text
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  car    Car    @relation(fields: [carId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([carId])
+  @@index([status])
+}
+
+enum TransactionType {
+  SALE
+  PURCHASE
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+model Inquiry {
+  id        String        @id @default(cuid()) @db.VarChar(30)
+  name      String        @db.VarChar(191)
+  email     String        @db.VarChar(100)
+  phone     String?       @db.VarChar(50)
+  message   String        @db.Text
+  carId     String?       @db.VarChar(30)
+  tenantId  String        @db.VarChar(30)
+  userId    String?       @db.VarChar(30)
+  status    InquiryStatus @default(NEW)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  car    Car?   @relation(fields: [carId], references: [id], onDelete: SetNull)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([carId])
+  @@index([status])
+}
+
+enum InquiryStatus {
+  NEW
+  READ
+  REPLIED
+  CLOSED
+}
+
+model Review {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  rating    Int
+  comment   String   @db.Text
+  carId     String   @db.VarChar(30)
+  userId    String   @db.VarChar(30)
+  createdAt DateTime @default(now())
+
+  car  Car  @relation(fields: [carId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([carId, userId])
+  @@index([carId])
+}
