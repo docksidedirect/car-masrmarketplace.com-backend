@@ -1,0 +1,18 @@
+FROM node:20-slim AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm install --fetch-retries=5 --fetch-retry-maxtimeout=120000
+COPY . .
+RUN npx prisma generate && (npx nest build || (echo "FATAL: nest build failed" && exit 1))
+
+FROM node:20-slim
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm install --omit=dev --fetch-retries=5 --fetch-retry-maxtimeout=120000
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=build /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=build /app/prisma ./prisma
+EXPOSE 3000
+CMD ["node", "dist/main"]
